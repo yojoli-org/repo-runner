@@ -6,7 +6,7 @@ vpc_id        = "vpc-00000000000000000"
 subnet_ids    = ["subnet-00000000000000000"]
 
 repository   = "yojoli-org/yojoli"
-runner_label = "yojoli"
+runner_label = "yojoli-aws"
 
 # A second repository is a second installation with its own App and stack, not another entry here.
 github_app_parameters = {

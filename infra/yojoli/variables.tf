@@ -39,10 +39,16 @@ variable "repository" {
   }
 }
 
+# The label is not `yojoli`. The installing repository's own test refuses any workflow that names `- yojoli`,
+# because that label belongs to the retired persistent OCI profile and a job naming it could be placed on a
+# host that keeps state between runs (`tools/maintainer-agent/runner-isolation-diagnostic.test.mjs`). A label
+# this pool advertises therefore has to be one no other runner carries, and a job naming it has to be a job
+# that can only land here. Renaming it later is a label change on both sides, never an alias: two runners
+# advertising the same label make every placement ambiguous at once.
 variable "runner_label" {
-  description = "Extra label this pool advertises, beside self-hosted/Linux/ARM64. One per installation."
+  description = "Extra label this pool advertises, beside self-hosted/Linux/ARM64. One per installation, and never one another runner already carries."
   type        = string
-  default     = "yojoli"
+  default     = "yojoli-aws"
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,20}$", var.runner_label))

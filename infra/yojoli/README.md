@@ -14,6 +14,18 @@ workflows run on. It is the pilot's shape with three differences that matter:
    instance identity, so IMDS must stay enabled; the job container is what keeps IMDS out of a job's
    reach. Workflows keep their `container:` block. See the comment in `main.tf`.
 
+## The label
+
+`yojoli-aws`, and the name is a boundary rather than a preference. The Yojoli repository already has two runner
+profiles: a persistent OCI host that advertises `yojoli` and is retired, and a disposable OCI host that
+advertises `yojoli-ephemeral`. Its own test refuses any workflow that names `- yojoli`
+(`tools/maintainer-agent/runner-isolation-diagnostic.test.mjs`), because a job naming that label could be
+placed on a host that keeps state between runs.
+
+So this pool advertises a label no other runner carries, and a job that names it can only land here. Two
+runners advertising one label is the failure this avoids: GitHub matches a job's labels against a runner's as a
+subset, so a shared label makes every placement ambiguous at once, in both directions.
+
 ## The App this stack needs
 
 Create one GitHub App, install it on `yojoli-org/yojoli` **only**, and give it exactly:
