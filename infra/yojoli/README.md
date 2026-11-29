@@ -1,0 +1,94 @@
+# The Yojoli installation
+
+The first real installation of Repo Runner, and the pool the Yojoli repository's checks and deploy
+workflows run on. It is the pilot's shape with three differences that matter:
+
+1. **Its own GitHub App, installed on one repository.** The pilot's App is installed for
+   `repo-runner-pilot` and its webhook points at the pilot's endpoint; a GitHub App has exactly one
+   webhook, so one App is one pool. This stack gets `yojoli-runners`, installed on
+   `yojoli-org/yojoli` only.
+2. **Its own prefix and state.** `prefix = "yojoli"`, its own state key, its own SSM parameter
+   prefix. Nothing is shared with the pilot, so the pilot can be torn down per
+   [Yojoli #1841](https://github.com/yojoli-org/yojoli/issues/1841) without touching this.
+3. **The container stays.** The module bootstraps a runner through instance metadata tags and the
+   instance identity, so IMDS must stay enabled; the job container is what keeps IMDS out of a job's
+   reach. Workflows keep their `container:` block. See the comment in `main.tf`.
+
+## The App this stack needs
+
+Create one GitHub App, install it on `yojoli-org/yojoli` **only**, and give it exactly:
+
+| Permission | Access | Why |
+| --- | --- | --- |
+| Actions | Read | read queued jobs |
+| Administration | Write | register and deregister the runner in the repository |
+| Checks | Read | report the runner's own health |
+| Metadata | Read | mandatory |
+
+Webhook event: **`workflow_job`**, and nothing else. Webhook URL: the `webhook_endpoint` output of
+this stack — which means the stack is applied first and the App's webhook is set afterwards, or the
+App is created first with a placeholder and updated after the apply.
+
+`Administration: write` is the permission that matters for scope. Do not add a second repository to
+the installation to "save an App": that widens the credential to both repositories, and a second
+repository is meant to be a second installation with its own stack.
+
+## Credentials
+
+Store the App's values in SSM under this installation's prefix, and pass only their identifiers:
+
+```
+/yojoli/app-id
+/yojoli/app-key-base64
+/yojoli/webhook-secret
+```
+
+They are supplied through `github_app_parameters`, which takes ARNs and names. No value belongs in
+Terraform, in this repository, or in a pull request.
+
+## Applying it
+
+```sh
+mkdir -p artifacts
+gh release download v8.1.1 --repo github-aws-runners/terraform-aws-github-runner \
+  --pattern webhook.zip --pattern runners.zip \
+  --pattern runner-binaries-syncer.zip --dir artifacts
+shasum -a 256 -c artifacts.sha256
+terraform init -backend=false -lockfile=readonly
+terraform validate
+```
+
+For a live plan, initialise against the approved state bucket with a backend configuration supplied
+outside the repository:
+
+```sh
+AWS_PROFILE=repo-runner-sandbox terraform init -reconfigure -lockfile=readonly \
+  -backend-config="bucket=$STATE_BUCKET" \
+  -backend-config=key=repo-runner/yojoli/terraform.tfstate \
+  -backend-config="region=$AWS_REGION"
+```
+
+Then `terraform plan` and, once the plan has been reviewed and the spend approved, `terraform apply`.
+An apply creates chargeable infrastructure: the control plane exists even at zero workers, which is
+why it is a separate approval from any code change.
+
+## What it deliberately does not do
+
+- **It does not serve a second repository.** A second repository means a second App, a second stack
+  and a second prefix.
+- **It does not remove the container.** A containerless pool would let a job reach the instance
+  profile through IMDS; the baked `images/runner-host` AMI and its drift guard live in the Yojoli
+  repository as the fallback for a launcher that hands the JIT token over in user data and disables
+  the endpoint.
+- **It does not cap spend.** `runners_maximum_count` is a ceiling on concurrency, not a budget. The
+  budget is the operator's, recorded before the apply.
+
+## After the apply
+
+1. Set the App's webhook URL to `webhook_endpoint` and confirm a `workflow_job` delivery arrives
+   with a 2xx.
+2. Dispatch a job that names the label — a smoke run first, then the repository's real checks.
+3. Add the required status checks to the `main` ruleset once the checks leg runs green on a pull
+   request. That is the step that turns "green" from an observation into an enforcement.
+4. Read the placement back: record the run, the label and the timing in the installing repository's
+   placement document.
