@@ -26,6 +26,52 @@ So this pool advertises a label no other runner carries, and a job that names it
 runners advertising one label is the failure this avoids: GitHub matches a job's labels against a runner's as a
 subset, so a shared label makes every placement ambiguous at once, in both directions.
 
+## Instance size and the account's plan
+
+`t4g.small` (2 vCPU, 2 GiB) — not `t4g.medium`, which is what the job would want. The sandbox account is
+on AWS's **Free plan**, and Fleet's `CreateFleet` refuses every instance type outside the free-tier list with
+`InvalidParameterCombination: The specified instance type is not eligible for Free Tier`. The eligible arm64
+types in `us-east-2` are `t4g.small`, `t4g.micro`, `t9g.small` and `t9g.micro`; `t4g.small` is the 2 GiB one and
+the type the pilot ran, so it is the only choice that both boots and has precedent.
+
+Two consequences, both real:
+
+- A job that installs the locked dependencies may not fit in 2 GiB. The canary does, because it installs
+  nothing. Whether the checks leg does is a question to answer with a measurement, not an assumption.
+- The ceiling is the account plan, not the module. Upgrading to a paid plan lifts it and `t4g.medium` returns
+  with a one-variable change; until then every type listed here has to be free-tier eligible.
+
+## How events reach this stack
+
+A **repository webhook** on `yojoli-org/yojoli` (id `718774057`, event `workflow_job`, this stack's
+`webhook_endpoint`, the secret in `/yojoli/webhook-secret`) — not the App's own webhook.
+
+That is a deviation from the module's documented shape, and it is recorded rather than tidied away. The App's
+webhook was configured correctly and delivered until four failed deliveries (the secret and the Lambda's copy
+disagreed during setup) left GitHub flagging it: `GET /app` reported `hook: null` while
+`GET /app/hook/config` still returned the URL and secret, new events stopped arriving, and an explicit
+redelivery of the last event returned `OK`. Rewriting the config through `PATCH /app/hook/config` returned
+200 and changed nothing; there is no API that re-enables a flagged hook, and the UI is the only place that
+does.
+
+A repository webhook is API-creatable, carries the same signature (the Lambda verifies one secret either way),
+and receives `workflow_job` — so it drives the same queue with no App state involved.
+
+Two consequences worth knowing:
+
+- **Do not re-enable the App webhook while this exists.** Both would deliver the same job, and the dispatcher
+  would enqueue it twice, launching two instances for one job.
+- **The App is still needed**, for a different reason: the scale-up Lambda mints JIT tokens with the App's
+  credentials. Only the *event delivery* moved.
+
+## The host image is the module's default
+
+The instance that serves a job runs **Amazon Linux 2023 arm64** — the module's own default AMI, resolved
+through `/github-action-runners/yojoli/runners/config/ami_id`. The baked Debian image in the Yojoli repository
+(`ami-0ad57b633e19681d3`) is not used by this stack yet; pointing at it is an `ami_id` change when the
+containerless path is decided, not before. The kernel a job reports (`6.12…amzn2023.aarch64`) is how you tell
+which image actually booted.
+
 ## The App this stack needs
 
 Create one GitHub App, install it on `yojoli-org/yojoli` **only**, and give it exactly:
