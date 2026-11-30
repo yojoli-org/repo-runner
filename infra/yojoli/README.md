@@ -41,6 +41,30 @@ Two consequences, both real:
 - The ceiling is the account plan, not the module. Upgrading to a paid plan lifts it and `t4g.medium` returns
   with a one-variable change; until then every type listed here has to be free-tier eligible.
 
+### The measurement: 2 GiB is enough, with two host settings
+
+The checks leg did not fit at first. Run `46426728867` finished `npm ci` and then died three and a half minutes
+into the suite with no failing assertion and no `::error::` — the OOM killer. Two changes in this root fixed it
+without touching the account plan:
+
+- **The agent runs as uid 1001** (`usermod` on `ec2-user`, in `userdata_pre_install`), which is the uid the
+  approved job image declares (`USER 1001:1001`). Without it every containerised job failed in its post-step with
+  `EACCES` on `/__w/_temp/_runner_file_commands`: the agent's directory and the container's user were different
+  accounts. GitHub's hosted runners have this parity by construction; the retired OCI host bought it with a
+  docker wrapper pinning `--user`. The uid moves on `ec2-user` rather than a second account because the module's
+  install and start paths are built around that name — a second account registers and never comes online.
+- **The instance carries 4 GiB of swap**, created in the same pre-install snippet, so the suite pages instead of
+  being killed. It costs nothing on an instance that is destroyed when its job ends.
+
+With both, `pull-request-checks` run `46466533204` and `main-quality` run `46483631340` are green on 2 GiB
+`t4g.small` instances, with no instances left behind. **`t4g.medium` is not needed for this work**, and neither
+is a paid plan.
+
+Two ways to get this wrong, both recorded because both happened: a snippet carrying `set -euo pipefail` aborts
+the module's own user-data on the first unset variable it reads (`cloud-final` fails and the agent never starts),
+and `usermod --move-home` without an explicit `--home` silently does nothing — put behind a `|| true`, it fails
+without a word.
+
 ## How events reach this stack
 
 A **repository webhook** on `yojoli-org/yojoli` (id `718774057`, event `workflow_job`, this stack's
