@@ -66,9 +66,9 @@ variable "github_app_parameters" {
 }
 
 variable "instance_types" {
-  description = "On-demand instance types for the pool, in preference order. Sized for the job that installs."
+  description = "On-demand instance types for the pool, in preference order. Every type must be free-tier eligible while the account is on AWS's Free plan."
   type        = list(string)
-  default     = ["t4g.medium"]
+  default     = ["t4g.small"]
 
   validation {
     condition     = length(var.instance_types) > 0
