@@ -35,7 +35,7 @@ override.tf.json
 *.tfplan
 tfplan
 *.pem
-infra/pilot/artifacts/
+infra/*/artifacts/
 
 # Ignore CLI configuration files
 .terraformrc

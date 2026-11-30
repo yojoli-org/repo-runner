@@ -1,0 +1,25 @@
+# Placeholder values only. The real values are supplied outside the repository, and no secret
+# belongs in a tfvars file: `github_app_parameters` carries identifiers, never values.
+aws_region    = "us-east-2"
+aws_account_id = "111111111111"
+vpc_id        = "vpc-00000000000000000"
+subnet_ids    = ["subnet-00000000000000000"]
+
+repository   = "yojoli-org/yojoli"
+runner_label = "yojoli-aws"
+
+# A second repository is a second installation with its own App and stack, not another entry here.
+github_app_parameters = {
+  id_ssm = {
+    name = "/yojoli/app-id"
+    arn  = "arn:aws:ssm:us-east-2:111111111111:parameter/yojoli/app-id"
+  }
+  key_base64_ssm = {
+    name = "/yojoli/app-key-base64"
+    arn  = "arn:aws:ssm:us-east-2:111111111111:parameter/yojoli/app-key-base64"
+  }
+  webhook_secret_ssm = {
+    name = "/yojoli/webhook-secret"
+    arn  = "arn:aws:ssm:us-east-2:111111111111:parameter/yojoli/webhook-secret"
+  }
+}
